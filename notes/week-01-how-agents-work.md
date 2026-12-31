@@ -119,3 +119,67 @@ ATT&CK mapping) become MCP tools. The triage agent exposes itself
 over A2A to a SOAR orchestrator. Every verdict is recorded as a
 task with an artifact an analyst can audit. That is the shape I
 would defend in a design review.
+
+## Day 3: Memory, RAG and grounding
+
+An agent's context window is working memory. It holds the system
+prompt, the conversation, tool results and retrieved documents for
+one run, then it is gone. Anything the agent needs across runs has
+to live outside the model: a database, a vector store, files, or
+summaries written back into future context. That external store is
+where memory becomes a security problem, because it persists.
+
+There are four kinds worth separating. Working memory is the
+context window. Episodic memory is records of past runs and
+decisions. Semantic memory is knowledge: documents, runbooks,
+policies, usually retrieved through RAG. Procedural memory is how
+to do things: skills, playbooks, tool definitions. Each has a
+different owner, a different update path, and a different blast
+radius when poisoned.
+
+RAG is retrieval, not understanding. Documents are chunked,
+embedded into vectors, and stored. At query time the system embeds
+the question, retrieves the nearest chunks, optionally reranks
+them, and places them in context. The model then answers with
+those chunks in front of it. Grounding means the answer is tied to
+retrieved evidence rather than the model's prior knowledge. It
+reduces hallucination. It does not eliminate it, and it introduces
+a new dependency: whoever controls the corpus controls part of the
+answer.
+
+The failure modes follow from that. Stale documents produce
+confident, outdated answers. Poor chunking separates a rule from
+its exception. Retrieval returns text that is similar but not
+relevant, and the model treats presence in context as authority.
+Citations can be attached to claims the cited chunk does not
+support. And because retrieved text enters the same context as
+instructions, a poisoned document is an injection vector that
+survives across sessions. OWASP lists this as ASI06, memory and
+context poisoning, in its Agentic Top 10.
+
+### Applied to the triage agent
+
+Three memory surfaces matter here. Asset context is semantic
+memory: which hosts are critical, who owns them, what normal looks
+like. If that store is wrong or manipulated, severity judgements
+shift silently. Runbooks and detection logic retrieved through RAG
+shape the recommended next step; a poisoned or stale runbook
+produces a plausible but wrong response. Past verdicts are episodic
+memory, and the most dangerous of the three. If analyst feedback
+and prior verdicts are fed back as examples, an attacker who can
+influence a few early verdicts can train the agent's future
+behaviour. Feedback loops need the same controls as training data.
+
+The controls are mostly unglamorous. Provenance on every memory
+write: who or what wrote it, when, from what source. A write gate,
+so the agent cannot persist its own conclusions without review.
+Expiry, so context decays instead of becoming permanent truth.
+Tenant and user isolation in the vector store, enforced by the
+database rather than by prompt. Retrieval filters applied before
+ranking, not after. And evaluation that tests grounding directly:
+does the verdict change when the runbook changes, and does the
+agent say so when retrieved evidence conflicts with the alert?
+
+The design principle is the same one from Day 1. Memory is data
+the model reads, not instructions it obeys, and the system has to
+enforce that distinction because the model will not.
