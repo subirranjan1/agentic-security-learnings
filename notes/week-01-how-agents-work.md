@@ -183,3 +183,67 @@ agent say so when retrieved evidence conflicts with the alert?
 The design principle is the same one from Day 1. Memory is data
 the model reads, not instructions it obeys, and the system has to
 enforce that distinction because the model will not.
+
+## Day 4: Multi-agent orchestration and lifecycle
+
+A multi-agent system splits work across specialised agents: one
+investigates, one enriches, one writes the report, one checks the
+others. The patterns are consistent. In supervisor or
+orchestrator-worker designs, a lead agent decomposes the task and
+delegates to workers. In handoff designs, control passes from one
+agent to the next, each owning a stage. In debate or critic
+designs, a second agent reviews the first agent's output before it
+is acted on.
+
+The honest engineering view is that multi-agent is a cost, not a
+feature. Every additional agent adds latency, token spend,
+coordination overhead and new failure modes, and agents are poor
+at passing complete context to each other. The cases where it earns
+its keep are narrow: genuine specialisation with different tools
+or permissions, parallelism on independent sub-tasks, and
+separation of duties, where the agent that acts is not the agent
+that approves. A single agent with good tools beats a committee
+for most workflows, and vendors who lead with agent count are
+usually selling architecture, not outcomes.
+
+Security changes shape when agents talk to each other. An
+orchestrator that trusts worker output inherits every worker's
+compromises; a poisoned sub-agent result becomes the lead agent's
+ground truth. Delegation also blurs authority. When agent A asks
+agent B to act, whose credentials does B use, whose permissions
+bound the action, and who is accountable in the audit log? OWASP
+covers this ground with ASI07, insecure inter-agent communication,
+and ASI08, cascading failures, where one agent's error propagates
+through dependent agents faster than a human can intervene. The
+controls mirror distributed systems practice: authenticate agents
+to each other, scope delegated authority to the task, validate
+inputs and outputs at every boundary, and cap fan-out, spend and
+recursion depth in the harness.
+
+Lifecycle is the other half of the topic, and the part demos skip.
+A production agent has an identity that is provisioned, scoped,
+rotated and revoked. It has versions: prompt, model, tools and
+policy change independently, and each change can alter behaviour
+without a code deploy. It has state that must survive restarts,
+which is the durable execution point from Day 2. It needs
+observability at the level of decisions, not just requests: what
+the agent saw, what it called, what it concluded, and what a human
+approved. And it needs a kill switch that works when the agent is
+mid-task, plus a decommissioning path that revokes credentials and
+deletes or archives its memory. Most agent incidents in production
+will not be exotic attacks. They will be an agent with stale
+permissions, an unreviewed prompt change, or a runaway loop with a
+credit card attached.
+
+### Applied to the triage agent
+
+The defensible design is one triage agent, enrichment as tools,
+and a separate verifier step rather than a second free-running
+agent: a deterministic check that the verdict is consistent with
+the enrichment evidence, plus human review below the confidence
+threshold. If a SOAR orchestrator delegates to the triage agent
+over A2A, the delegation must carry scoped, short-lived authority
+and every verdict returns as an auditable artifact. Separation of
+duties is the one multi-agent pattern worth paying for here: the
+agent that recommends closing an alert should never be the agent
+that closes it.
